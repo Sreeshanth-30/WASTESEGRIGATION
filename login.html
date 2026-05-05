@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Login | EcoLogic Smart Waste</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --surface: #f5fced;
+    --surface-bright: #f5fced;
+    --surface-dim: #d5dcce;
+    --surface-container-lowest: #ffffff;
+    --surface-container-low: #eff6e7;
+    --surface-container: #e9f0e1;
+    --surface-container-high: #e3ebdc;
+    --surface-container-highest: #dee5d6;
+    --surface-variant: #dee5d6;
+    --primary: #00342b;
+    --primary-container: #004d40;
+    --primary-fixed: #afefdd;
+    --primary-fixed-dim: #94d3c1;
+    --inverse-primary: #94d3c1;
+    --on-primary: #ffffff;
+    --on-primary-container: #7ebdac;
+    --secondary: #1b6d24;
+    --secondary-container: #a0f399;
+    --on-secondary: #ffffff;
+    --on-secondary-container: #217128;
+    --tertiary: #003142;
+    --tertiary-container: #004960;
+    --on-tertiary: #ffffff;
+    --on-tertiary-container: #66badf;
+    --outline: #707975;
+    --outline-variant: #bfc9c4;
+    --on-surface: #171d14;
+    --on-surface-variant: #3f4945;
+    --on-background: #171d14;
+    --background: #f5fced;
+    --error: #ba1a1a;
+    --error-container: #ffdad6;
+    --on-error: #ffffff;
+    --inverse-surface: #2c3228;
+    --inverse-on-surface: #ecf3e4;
+    --surface-tint: #29695b;
+    --success-bg: #ddf6e0;
+    --success-text: #0f5b17;
+  }
+
+  body {
+    font-family: 'Manrope', sans-serif;
+    background: var(--background);
+    color: var(--on-surface);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  .material-symbols-outlined {
+    font-family: 'Material Symbols Outlined';
+    font-weight: normal;
+    font-style: normal;
+    font-size: 24px;
+    line-height: 1;
+    letter-spacing: normal;
+    text-transform: none;
+    display: inline-block;
+    white-space: nowrap;
+    word-wrap: normal;
+    direction: ltr;
+    vertical-align: middle;
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  }
+
+  main {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    padding: 24px;
+    min-height: calc(100vh - 96px);
+  }
+
+  .bg-image {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+  .bg-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: brightness(0.85) contrast(1.1);
+  }
+  .bg-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top right, rgba(0,52,43,0.4), rgba(245,252,237,0.1), transparent);
+  }
+  .bg-texture {
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    opacity: 0.5;
+    mix-blend-mode: overlay;
+  }
+
+  .login-card {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    max-width: 1100px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: rgba(245, 252, 237, 0.72);
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    border-radius: 2rem;
+    box-shadow: 0 8px 60px rgba(0,52,43,0.12), 0 2px 8px rgba(0,52,43,0.06);
+    overflow: hidden;
+    animation: cardReveal 0.8s cubic-bezier(0.22,1,0.36,1) both;
+  }
+
+  @keyframes cardReveal {
+    from { opacity: 0; transform: translateY(24px) scale(0.98); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .brand-side {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 48px;
+    background: rgba(0,52,43,0.07);
+    border-right: 1px solid rgba(191,201,196,0.15);
+    animation: slideInLeft 0.9s cubic-bezier(0.22,1,0.36,1) 0.1s both;
+  }
+
+  @keyframes slideInLeft {
+    from { opacity: 0; transform: translateX(-20px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  .brand-logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+  .brand-logo-icon {
+    width: 48px;
+    height: 48px;
+    background: var(--primary);
+    border-radius: 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .brand-logo-icon .material-symbols-outlined {
+    color: var(--surface);
+    font-size: 28px;
+    font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  }
+  .brand-logo-text {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    color: var(--primary);
+  }
+  .brand-logo-text span { font-weight: 300; }
+
+  .brand-headline {
+    font-size: 48px;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    color: var(--primary);
+    margin-bottom: 20px;
+  }
+
+  .brand-desc {
+    font-size: 16px;
+    color: var(--on-surface-variant);
+    line-height: 1.7;
+    max-width: 300px;
+  }
+
+  .data-pulse {
+    margin-top: 40px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+  }
+  .pulse-bar {
+    width: 6px;
+    border-radius: 999px;
+    background: var(--primary);
+    animation: pulseBar 1.8s ease-in-out infinite;
+  }
+  .pulse-bar:nth-child(1) { height: 20px; animation-delay: 0s; opacity: 0.3; }
+  .pulse-bar:nth-child(2) { height: 35px; animation-delay: 0.15s; opacity: 0.5; }
+  .pulse-bar:nth-child(3) { height: 50px; animation-delay: 0.3s; opacity: 0.7; }
+  .pulse-bar:nth-child(4) { height: 30px; animation-delay: 0.45s; opacity: 0.5; }
+  .pulse-bar:nth-child(5) { height: 42px; animation-delay: 0.6s; opacity: 0.6; }
+  .pulse-bar:nth-child(6) { height: 18px; animation-delay: 0.75s; opacity: 0.3; }
+  .pulse-bar:nth-child(7) { height: 55px; animation-delay: 0.9s; opacity: 0.8; }
+  .pulse-bar:nth-child(8) { height: 38px; animation-delay: 1.05s; opacity: 0.55; }
+
+  @keyframes pulseBar {
+    0%, 100% { transform: scaleY(1); }
+    50%       { transform: scaleY(1.3); }
+  }
+
+  .brand-stats {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .avatar-stack {
+    display: flex;
+  }
+  .avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 9999px;
+    border: 2px solid var(--surface);
+    overflow: hidden;
+    margin-left: -10px;
+    background: var(--surface-container-high);
+    flex-shrink: 0;
+  }
+  .avatar:first-child { margin-left: 0; }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .avatar-count {
+    width: 36px;
+    height: 36px;
+    border-radius: 9999px;
+    border: 2px solid var(--surface);
+    background: var(--primary);
+    color: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    margin-left: -10px;
+    flex-shrink: 0;
+  }
+  .brand-stats-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--on-surface-variant);
+  }
+
+  .form-side {
+    padding: 56px 64px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background: var(--surface-container-lowest);
+    animation: slideInRight 0.9s cubic-bezier(0.22,1,0.36,1) 0.1s both;
+  }
+
+  @keyframes slideInRight {
+    from { opacity: 0; transform: translateX(20px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+
+  .form-header { margin-bottom: 36px; }
+  .form-title {
+    font-size: 32px;
+    font-weight: 800;
+    color: var(--primary);
+    letter-spacing: -0.03em;
+    margin-bottom: 8px;
+  }
+  .form-subtitle {
+    font-size: 15px;
+    color: var(--on-surface-variant);
+    line-height: 1.5;
+  }
+
+  .field-group { margin-bottom: 20px; }
+  .field-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--on-surface-variant);
+    margin-bottom: 8px;
+    margin-left: 4px;
+  }
+  .field-wrap {
+    position: relative;
+  }
+  .field-icon {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--on-surface-variant);
+    font-size: 20px;
+    pointer-events: none;
+    transition: color 0.2s;
+  }
+  .field-input {
+    width: 100%;
+    padding: 16px 16px 16px 48px;
+    background: var(--surface-container-low);
+    border: none;
+    border-radius: 1rem;
+    outline: none;
+    font-family: 'Manrope', sans-serif;
+    font-size: 15px;
+    color: var(--on-surface);
+    transition: background 0.2s, box-shadow 0.2s;
+    box-shadow: 0 0 0 0 rgba(0,52,43,0);
+  }
+  .field-input::placeholder { color: var(--outline); }
+  .field-input:focus {
+    background: var(--surface-container);
+    box-shadow: 0 0 0 2px rgba(0,52,43,0.22);
+  }
+  .field-wrap:focus-within .field-icon {
+    color: var(--primary);
+  }
+
+  .pw-toggle {
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--outline);
+    padding: 4px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    transition: color 0.2s;
+  }
+  .pw-toggle:hover { color: var(--primary); }
+
+  .form-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .checkbox-label input[type="checkbox"] { display: none; }
+  .custom-checkbox {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: 2px solid var(--outline-variant);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s, border-color 0.2s;
+    flex-shrink: 0;
+  }
+  .checkbox-label input:checked ~ .custom-checkbox {
+    background: var(--secondary);
+    border-color: var(--secondary);
+  }
+  .checkbox-label input:checked ~ .custom-checkbox .material-symbols-outlined {
+    opacity: 1;
+  }
+  .custom-checkbox .material-symbols-outlined {
+    font-size: 14px;
+    color: white;
+    opacity: 0;
+    transition: opacity 0.15s;
+    font-variation-settings: 'FILL' 0, 'wght' 700, 'GRAD' 0, 'opsz' 24;
+  }
+  .checkbox-text {
+    font-size: 14px;
+    color: var(--on-surface-variant);
+    transition: color 0.2s;
+  }
+  .checkbox-label:hover .checkbox-text { color: var(--primary); }
+
+  .forgot-link {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--secondary);
+    text-decoration: none;
+    transition: color 0.2s;
+  }
+  .forgot-link:hover { color: var(--primary); }
+
+  .create-account-wrap {
+    margin-bottom: 24px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 13px;
+    color: var(--on-surface-variant);
+  }
+
+  .link-btn {
+    border: none;
+    background: none;
+    color: var(--secondary);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    padding: 0;
+  }
+
+  .default-credentials {
+    margin-bottom: 16px;
+    padding: 12px 14px;
+    border-radius: 0.9rem;
+    background: var(--surface-container-low);
+    border: 1px solid rgba(112, 121, 117, 0.18);
+    font-size: 12px;
+    color: var(--on-surface-variant);
+    line-height: 1.55;
+  }
+
+  .default-credentials strong {
+    color: var(--primary);
+    font-weight: 800;
+  }
+
+  .submit-btn {
+    width: 100%;
+    padding: 17px 24px;
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-container) 100%);
+    color: var(--on-primary);
+    font-family: 'Manrope', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    border: none;
+    border-radius: 9999px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    box-shadow: 0 4px 24px rgba(0,52,43,0.22);
+    transition: transform 0.2s, box-shadow 0.2s, filter 0.2s;
+    letter-spacing: 0.01em;
+    position: relative;
+    overflow: hidden;
+  }
+  .submit-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255,255,255,0);
+    transition: background 0.2s;
+  }
+  .submit-btn:hover {
+    transform: scale(1.015) translateY(-1px);
+    box-shadow: 0 8px 36px rgba(0,52,43,0.28);
+    filter: brightness(1.08);
+  }
+  .submit-btn:hover::after { background: rgba(255,255,255,0.05); }
+  .submit-btn:active { transform: scale(0.99); }
+  .submit-btn .arrow-icon {
+    transition: transform 0.2s;
+    font-size: 20px;
+  }
+  .submit-btn:hover .arrow-icon { transform: translateX(4px); }
+
+  .submit-btn.loading {
+    pointer-events: none;
+  }
+  .submit-btn.loading .btn-text { opacity: 0; }
+  .submit-btn.loading .spinner {
+    display: flex !important;
+    position: absolute;
+  }
+  .spinner {
+    display: none;
+    align-items: center;
+    gap: 6px;
+  }
+  .spinner-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: white;
+    animation: spinnerBounce 0.8s ease-in-out infinite;
+  }
+  .spinner-dot:nth-child(2) { animation-delay: 0.16s; }
+  .spinner-dot:nth-child(3) { animation-delay: 0.32s; }
+  @keyframes spinnerBounce {
+    0%, 100% { opacity: 0.3; transform: scale(0.8); }
+    50%       { opacity: 1; transform: scale(1.1); }
+  }
+
+  .message-box {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-radius: 1rem;
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 16px;
+    animation: shake 0.35s ease;
+  }
+  .message-box.visible { display: flex; }
+  .message-box.error {
+    background: var(--error-container);
+    color: var(--error);
+  }
+  .message-box.success {
+    background: var(--success-bg);
+    color: var(--success-text);
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20%       { transform: translateX(-6px); }
+    40%       { transform: translateX(6px); }
+    60%       { transform: translateX(-4px); }
+    80%       { transform: translateX(4px); }
+  }
+
+  .form-footer {
+    margin-top: 36px;
+    padding-top: 24px;
+    border-top: 1px solid rgba(191,201,196,0.25);
+  }
+  .security-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: rgba(63,73,69,0.55);
+  }
+  .security-note .material-symbols-outlined {
+    font-size: 16px;
+    color: var(--secondary);
+    font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  }
+
+  footer.page-footer {
+    background: var(--surface-container-low);
+    width: 100%;
+    padding: 28px 40px;
+    z-index: 10;
+  }
+  .footer-inner {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    max-width: 1400px;
+    margin: 0 auto;
+    flex-wrap: wrap;
+  }
+  .footer-copy {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--primary);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 28px;
+  }
+  .footer-links a {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--on-surface-variant);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+    opacity: 0.75;
+    transition: opacity 0.2s, color 0.2s;
+  }
+  .footer-links a:hover { opacity: 1; color: var(--primary); }
+
+  .modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 28, 21, 0.45);
+    z-index: 40;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    backdrop-filter: blur(6px);
+  }
+
+  .modal.open {
+    display: flex;
+  }
+
+  .modal-card {
+    width: 100%;
+    max-width: 520px;
+    background: var(--surface-container-lowest);
+    border-radius: 1.5rem;
+    padding: 28px;
+    box-shadow: 0 20px 60px rgba(0, 52, 43, 0.22);
+    animation: cardReveal 0.25s ease;
+  }
+
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+
+  .modal-title {
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--primary);
+  }
+
+  .close-btn {
+    border: none;
+    border-radius: 999px;
+    width: 34px;
+    height: 34px;
+    background: var(--surface-container-low);
+    color: var(--on-surface-variant);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .modal-actions {
+    margin-top: 10px;
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+  }
+
+  .ghost-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 12px 18px;
+    background: var(--surface-container-low);
+    color: var(--on-surface-variant);
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  @media (max-width: 768px) {
+    main { padding: 16px; }
+    .login-card {
+      grid-template-columns: 1fr;
+      max-width: 480px;
+    }
+    .brand-side { display: none; }
+    .form-side { padding: 40px 28px; }
+    .mobile-logo {
+      display: flex !important;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 32px;
+    }
+    .mobile-logo .material-symbols-outlined {
+      font-size: 24px;
+      color: var(--secondary);
+      font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    .mobile-logo span.brand-name {
+      font-weight: 700;
+      color: var(--primary);
+      letter-spacing: -0.02em;
+    }
+    footer.page-footer { padding: 20px 24px; }
+    .footer-inner { flex-direction: column; align-items: flex-start; gap: 12px; }
+  }
+
+  @media (min-width: 769px) {
+    .mobile-logo { display: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<main>
+  <div class="bg-image">
+    <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuDnVelDsGTy8O4PCrJA5DnXj9O0PdkRb8V3fWBXWbeeyUfllizd_OHSM2fieushQDFkLw8qX0xJJrZ2r2JTjKmjC6Mt3yWiM7t2kPJbxvlA6SKh0yT_sjRJPnuGklvyKunluZcEI8mhK77MtbREKn8bVKnrvwMILDB1bIpYNzMzU6EQ9ONfoYbIFZLt-JH2uCI6QPHba-N7-pPl086b0WeF6F1oHnhSd5gLbVNZKIMmS2L1oz1zlDl4BK1Z44dLs9zF31lrORHKc_c" alt="Sustainable city" />
+    <div class="bg-overlay"></div>
+    <div class="bg-texture"></div>
+  </div>
+
+  <div class="login-card">
+    <div class="brand-side">
+      <div>
+        <div class="brand-logo">
+          <div class="brand-logo-icon">
+            <span class="material-symbols-outlined">eco</span>
+          </div>
+          <div class="brand-logo-text">EcoLogic <span>Intelligence</span></div>
+        </div>
+        <h2 class="brand-headline">Precision<br/>Ecology.</h2>
+        <p class="brand-desc">Access the smart waste segregation portal. Monitoring the pulse of urban sustainability through hyper-intelligent data.</p>
+        <div class="data-pulse">
+          <div class="pulse-bar"></div>
+          <div class="pulse-bar"></div>
+          <div class="pulse-bar"></div>
+          <div class="pulse-bar"></div>
+          <div class="pulse-bar"></div>
+          <div class="pulse-bar"></div>
+          <div class="pulse-bar"></div>
+          <div class="pulse-bar"></div>
+        </div>
+      </div>
+      <div class="brand-stats">
+        <div class="avatar-stack">
+          <div class="avatar">
+            <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuAyIwpzl_NG-kGkLSWW8GBXwrD-V28zcDgvZORtJH6aGYmBHssehaRET8zKVieNjTaORFPIVmC-2vXSS_6N-fOjdsLvK2AGuf1p-lDw1RfU6VDifQH200PmLN4EwThKd4p-qp3hhI7S6A_j_LYt1ZUjuhDAN5tLxpvVpp3lx37_6JBZKNk4aVffdFxlJLljR0t33qYbZq6T_LCkekdfvja11nNaHMCg0TNCau4mnb9rM59iJKdoHMQQ6D-r3jCM05MZlrF9ZvbAs84" alt="Researcher" />
+          </div>
+          <div class="avatar">
+            <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuB63pv7GzRvlug18W6T6zSqtLokjAdyUGxqCt9dB22WwFISkN8IS5OSfuv2heo8bSW6GyP39FO_cA-Ds5OUpVEaxChRj_QMXFvmoaU1RFG1VkfnjCnviL9tQyxydapeyGe77dNMwAiKz7ZUahTsbNUvDAdUKDdXxzTLBQmzmYycBg3UDbzESoCopyk-zdwKbEz07tX21po8GRKyn2Zc1u-ArmvKgzIEwB4SmKxGFZqMI18uiAtbd_14LY9lim9DQzu2TkofNJnKIaY" alt="Engineer" />
+          </div>
+          <div class="avatar-count">+4k</div>
+        </div>
+        <span class="brand-stats-label">Joined by leading researchers</span>
+      </div>
+    </div>
+
+    <div class="form-side">
+      <div class="mobile-logo" style="display:none">
+        <span class="material-symbols-outlined">eco</span>
+        <span class="brand-name">EcoLogic Intelligence</span>
+      </div>
+
+      <div class="form-header">
+        <h3 class="form-title">Systems Access</h3>
+        <p class="form-subtitle">Enter your credentials to monitor your district's ecology.</p>
+      </div>
+
+      <div class="message-box error" id="messageBox">
+        <span class="material-symbols-outlined" id="messageIcon" style="font-size:18px;flex-shrink:0;">error</span>
+        <span id="messageText">Invalid credentials. Please try again.</span>
+      </div>
+
+      <form id="loginForm" autocomplete="off" novalidate>
+        <div class="field-group">
+          <label class="field-label" for="empId">Employee ID / Email</label>
+          <div class="field-wrap">
+            <input class="field-input" id="empId" type="text" placeholder="Ecology-ID-0000" autocomplete="username" />
+            <span class="field-icon material-symbols-outlined">badge</span>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="password">Password</label>
+          <div class="field-wrap">
+            <input class="field-input" id="password" type="password" placeholder="••••••••" autocomplete="current-password" style="padding-right: 48px;" />
+            <span class="field-icon material-symbols-outlined">lock</span>
+            <button type="button" class="pw-toggle" id="pwToggle" aria-label="Toggle password visibility">
+              <span class="material-symbols-outlined" id="pwIcon" style="font-size:20px;">visibility_off</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="rememberMe" />
+            <div class="custom-checkbox">
+              <span class="material-symbols-outlined">check</span>
+            </div>
+            <span class="checkbox-text">Remember credentials</span>
+          </label>
+          <a href="#" class="forgot-link" id="forgotLink">Forgot Access Key?</a>
+        </div>
+
+        <div class="create-account-wrap">
+          <span>New member?</span>
+          <button type="button" class="link-btn" id="openCreateAccount">Create account</button>
+        </div>
+
+        <div class="default-credentials">
+          <div><strong>Default Login</strong> (works without creating account)</div>
+          <div>ID: <strong>Ecology-ID-0001</strong></div>
+          <div>Password: <strong>admin123</strong></div>
+        </div>
+
+        <button class="submit-btn" type="submit" id="submitBtn">
+          <div class="spinner" id="spinner">
+            <div class="spinner-dot"></div>
+            <div class="spinner-dot"></div>
+            <div class="spinner-dot"></div>
+          </div>
+          <span class="btn-text" id="btnText">Initialize Session</span>
+          <span class="arrow-icon material-symbols-outlined btn-text" id="btnArrow">arrow_forward</span>
+        </button>
+      </form>
+
+      <div class="form-footer">
+        <div class="security-note">
+          <span class="material-symbols-outlined">verified_user</span>
+          End-to-end encrypted Precision Ecology data link.
+        </div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<div class="modal" id="createAccountModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 class="modal-title">Create Account</h3>
+      <button class="close-btn" id="closeCreateAccount" type="button" aria-label="Close create account modal">
+        <span class="material-symbols-outlined" style="font-size:18px;">close</span>
+      </button>
+    </div>
+
+    <form id="createAccountForm" autocomplete="off" novalidate>
+      <div class="field-group">
+        <label class="field-label" for="caName">Full Name</label>
+        <div class="field-wrap">
+          <input class="field-input" id="caName" type="text" placeholder="Asha Menon" />
+          <span class="field-icon material-symbols-outlined">person</span>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="caEmployeeId">Employee ID</label>
+        <div class="field-wrap">
+          <input class="field-input" id="caEmployeeId" type="text" placeholder="Ecology-ID-1234" />
+          <span class="field-icon material-symbols-outlined">badge</span>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="caEmail">Email</label>
+        <div class="field-wrap">
+          <input class="field-input" id="caEmail" type="email" placeholder="name@ecologic.ai" />
+          <span class="field-icon material-symbols-outlined">alternate_email</span>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="caPassword">Password</label>
+        <div class="field-wrap">
+          <input class="field-input" id="caPassword" type="password" placeholder="Create a strong password" />
+          <span class="field-icon material-symbols-outlined">lock</span>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="caConfirmPassword">Confirm Password</label>
+        <div class="field-wrap">
+          <input class="field-input" id="caConfirmPassword" type="password" placeholder="Re-enter password" />
+          <span class="field-icon material-symbols-outlined">task_alt</span>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="ghost-btn" id="cancelCreateAccount">Cancel</button>
+        <button type="submit" class="submit-btn" style="width:auto;padding:12px 20px;">
+          <span>Create Account</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<footer class="page-footer">
+  <div class="footer-inner">
+    <div class="footer-copy">© 2026 EcoLogic Intelligence. Precision Ecology Division.</div>
+    <nav class="footer-links">
+      <a href="#">Privacy Policy</a>
+      <a href="#">Terms of Service</a>
+      <a href="#">Security Architecture</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  const ACCOUNTS_KEY = 'smartwasteAccounts';
+  const SESSION_KEY = 'smartwasteSession';
+  const LAST_LOGIN_KEY = 'smartwasteLastLogin';
+
+  const pwToggle = document.getElementById('pwToggle');
+  const pwInput = document.getElementById('password');
+  const pwIcon = document.getElementById('pwIcon');
+  const loginForm = document.getElementById('loginForm');
+
+  const createAccountModal = document.getElementById('createAccountModal');
+  const openCreateAccount = document.getElementById('openCreateAccount');
+  const closeCreateAccount = document.getElementById('closeCreateAccount');
+  const cancelCreateAccount = document.getElementById('cancelCreateAccount');
+  const createAccountForm = document.getElementById('createAccountForm');
+
+  function readAccounts() {
+    const raw = localStorage.getItem(ACCOUNTS_KEY);
+    if (!raw) return [];
+    try {
+      const data = JSON.parse(raw);
+      return Array.isArray(data) ? data : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeAccounts(accounts) {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+  }
+
+  function seedDefaultAccount() {
+    const defaultAccount = {
+      fullName: 'Admin Profile',
+      employeeId: 'Ecology-ID-0001',
+      email: 'admin@ecologic.ai',
+      password: 'admin123'
+    };
+
+    const accounts = readAccounts();
+    const hasDefault = accounts.some(
+      (a) => normalize(a.employeeId) === normalize(defaultAccount.employeeId)
+    );
+
+    if (!hasDefault) {
+      accounts.unshift(defaultAccount);
+      writeAccounts(accounts);
+    }
+  }
+
+  function showMessage(message, tone) {
+    const box = document.getElementById('messageBox');
+    const icon = document.getElementById('messageIcon');
+    const text = document.getElementById('messageText');
+    box.classList.remove('error', 'success', 'visible');
+    box.classList.add(tone === 'success' ? 'success' : 'error', 'visible');
+    icon.textContent = tone === 'success' ? 'check_circle' : 'error';
+    text.textContent = message;
+  }
+
+  function clearMessage() {
+    document.getElementById('messageBox').classList.remove('visible');
+  }
+
+  function normalize(value) {
+    return String(value || '').trim().toLowerCase();
+  }
+
+  function displayNameFromAccount(account) {
+    if (account.fullName && account.fullName.trim()) return account.fullName.trim();
+    if (account.employeeId && account.employeeId.trim()) return account.employeeId.trim();
+    return account.email;
+  }
+
+  function openCreateModal() {
+    createAccountModal.classList.add('open');
+    document.getElementById('caName').focus();
+  }
+
+  function closeCreateModal() {
+    createAccountModal.classList.remove('open');
+    createAccountForm.reset();
+  }
+
+  pwToggle.addEventListener('click', () => {
+    const isPassword = pwInput.type === 'password';
+    pwInput.type = isPassword ? 'text' : 'password';
+    pwIcon.textContent = isPassword ? 'visibility' : 'visibility_off';
+  });
+
+  if (openCreateAccount) openCreateAccount.addEventListener('click', openCreateModal);
+  if (closeCreateAccount) closeCreateAccount.addEventListener('click', closeCreateModal);
+  if (cancelCreateAccount) cancelCreateAccount.addEventListener('click', closeCreateModal);
+
+  if (createAccountModal) {
+    createAccountModal.addEventListener('click', (e) => {
+      if (e.target === createAccountModal) closeCreateModal();
+    });
+  }
+
+  document.getElementById('forgotLink').addEventListener('click', (e) => {
+    e.preventDefault();
+    showMessage('Use your registered account or create a new account.', 'error');
+  });
+
+  createAccountForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fullName = document.getElementById('caName').value.trim();
+    const employeeId = document.getElementById('caEmployeeId').value.trim();
+    const email = document.getElementById('caEmail').value.trim();
+    const password = document.getElementById('caPassword').value;
+    const confirmPassword = document.getElementById('caConfirmPassword').value;
+
+    if (!fullName || !employeeId || !password || !confirmPassword) {
+      showMessage('Please fill name, employee ID and password fields.', 'error');
+      return;
+    }
+
+    if (employeeId.length < 4) {
+      showMessage('Employee ID should be at least 4 characters.', 'error');
+      return;
+    }
+
+    if (password.length < 6) {
+      showMessage('Password must be at least 6 characters.', 'error');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      showMessage('Passwords do not match.', 'error');
+      return;
+    }
+
+    const accounts = readAccounts();
+    const exists = accounts.some((a) => {
+      const employeeMatch = normalize(a.employeeId) === normalize(employeeId);
+      const emailMatch = email && a.email && normalize(a.email) === normalize(email);
+      return employeeMatch || emailMatch;
+    });
+    if (exists) {
+      showMessage('Account already exists with this Employee ID or Email.', 'error');
+      return;
+    }
+
+    accounts.push({ fullName, employeeId, email, password });
+    writeAccounts(accounts);
+    closeCreateModal();
+    showMessage('Account created successfully. You can sign in now.', 'success');
+
+    document.getElementById('empId').value = employeeId;
+    document.getElementById('password').value = '';
+    document.getElementById('password').focus();
+  });
+
+  loginForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    clearMessage();
+
+    const id = document.getElementById('empId').value.trim();
+    const pw = document.getElementById('password').value.trim();
+    const remember = document.getElementById('rememberMe').checked;
+
+    if (!id || !pw) {
+      showMessage('Please enter your Employee ID/Email and password.', 'error');
+      return;
+    }
+
+    const accounts = readAccounts();
+    const account = accounts.find((a) => (normalize(a.employeeId) === normalize(id) || normalize(a.email) === normalize(id)) && a.password === pw);
+
+    if (!account) {
+      showMessage('Invalid credentials. Please try again.', 'error');
+      return;
+    }
+
+    const submitBtn = document.getElementById('submitBtn');
+    const spinner = document.getElementById('spinner');
+    const btnText = document.getElementById('btnText');
+    const btnArrow = document.getElementById('btnArrow');
+
+    submitBtn.classList.add('loading');
+    spinner.style.display = 'flex';
+    btnText.style.opacity = '0';
+    btnArrow.style.opacity = '0';
+
+    const session = {
+      userId: account.employeeId,
+      displayName: displayNameFromAccount(account),
+      email: account.email,
+      loginAt: new Date().toISOString()
+    };
+
+    if (remember) {
+      localStorage.setItem(LAST_LOGIN_KEY, account.employeeId);
+    } else {
+      localStorage.removeItem(LAST_LOGIN_KEY);
+    }
+
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+
+    setTimeout(() => {
+      window.location.href = 'smartwaste-neuromorphic.html';
+    }, 900);
+  });
+
+  document.querySelectorAll('.field-input').forEach((input) => {
+    input.addEventListener('blur', function() {
+      if (this.value.trim() === '') {
+        this.style.boxShadow = '0 0 0 2px rgba(186,26,26,0.2)';
+      } else {
+        this.style.boxShadow = '';
+      }
+    });
+    input.addEventListener('focus', function() {
+      this.style.boxShadow = '0 0 0 2px rgba(0,52,43,0.22)';
+      clearMessage();
+    });
+  });
+
+  seedDefaultAccount();
+
+  const existingSession = localStorage.getItem(SESSION_KEY);
+  if (existingSession) {
+    window.location.href = 'smartwaste-neuromorphic.html';
+  }
+
+  const remembered = localStorage.getItem(LAST_LOGIN_KEY);
+  if (remembered) {
+    document.getElementById('empId').value = remembered;
+    document.getElementById('rememberMe').checked = true;
+  }
+</script>
+</body>
+</html>

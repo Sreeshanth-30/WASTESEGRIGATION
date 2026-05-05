@@ -1,0 +1,21 @@
+{
+  "name": "smartwaste-backend",
+  "version": "1.0.0",
+  "description": "SmartWaste Precision Ecology — Node.js backend",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "setup": "node db_setup.js"
+  },
+  "dependencies": {
+    "cheerio": "^1.2.0",
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "mysql2": "^3.6.5",
+    "node-fetch": "^2.7.0",
+    "twilio": "^5.6.0"
+  },
+  "devDependencies": {
+    "@ljharb/tsconfig": "^0.3.2"
+  }
+}
