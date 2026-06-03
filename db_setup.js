@@ -3,14 +3,15 @@
  *
  * Run once:  node db_setup.js
  *
- * Credentials: root / SREEbass_12  — adjust DB_PASS below if needed.
+ * Set DB credentials via environment variables:
+ *   DB_HOST, DB_USER, DB_PASS, DB_NAME
  */
 const mysql = require('mysql2/promise');
 
-const DB_HOST = 'localhost';
-const DB_USER = 'root';
-const DB_PASS = 'SREEbass_12';          // ← Change if your MySQL root password differs
-const DB_NAME = 'wastesegrigation';
+const DB_HOST = process.env.DB_HOST || 'localhost';
+const DB_USER = process.env.DB_USER || 'root';
+const DB_PASS = process.env.DB_PASS || '';
+const DB_NAME = process.env.DB_NAME || 'wastesegrigation';
 
 async function main() {
   // Step 1 — connect without selecting a database so we can create it
