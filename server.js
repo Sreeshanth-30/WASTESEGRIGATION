@@ -15,11 +15,14 @@
  */
 const express = require('express');
 const cors = require('cors');
-const mysql = require('mysql2/promise');
 const path = require('path');
 const fetch = require('node-fetch');
 const cheerio = require('cheerio');
 const twilio = require('twilio');
+const { createPool } = require('./shared/db');
+const { clamp, statusFor, generateAlertRef } = require('./shared/bin-status');
+const { ensureRuntimeTables } = require('./shared/schema');
+const { asyncHandler } = require('./shared/async-handler');
 
 const app = express();
 const BASE_PORT = Number(process.env.PORT) || 3000;
@@ -38,14 +41,7 @@ const SIMULATION_ENABLED = String(process.env.SIMULATION_ENABLED || 'true').toLo
 const SIMULATION_INTERVAL = Math.max(1000, Number(process.env.SIMULATION_INTERVAL_MS) || 1000);
 
 // ─────────────────────────── DB CONFIG ───────────────────────────
-const pool = mysql.createPool({
-    host: 'localhost',
-    user: 'root',
-    password: 'SREEbass_12',       // ← Change if needed
-    database: 'wastesegrigation',
-    waitForConnections: true,
-    connectionLimit: 10,
-});
+const pool = createPool();
 
 app.use(cors());
 app.use(express.json());
@@ -156,76 +152,6 @@ setTimeout(scrapeIoTData, 2000);
  */
 let binSimulationRunning = false;
 
-function clamp(val, min, max) {
-    return Math.max(min, Math.min(max, val));
-}
-
-function statusFor(wet, dry) {
-    const avg = (wet + dry) / 2;
-    if (wet >= 90 || dry >= 90 || avg >= 88) return 'Critical';
-    if (avg >= 72 || wet >= 80 || dry >= 80) return 'High Volume';
-    if (avg >= 58) return 'Warning';
-    if (avg >= 42) return 'Pickup Soon';
-    if (avg <= 15) return 'Optimal';
-    return 'Operational';
-}
-
-function generateAlertRef() {
-    return `#AL-${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 90 + 10)}`;
-}
-
-async function ensureRuntimeTables() {
-        await pool.query(`
-            CREATE TABLE IF NOT EXISTS iot_readings (
-                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-                serial_no INT UNSIGNED NOT NULL,
-                wet_value INT NOT NULL DEFAULT 0,
-                dry_value INT NOT NULL DEFAULT 0,
-                reading_time VARCHAR(100) NOT NULL,
-                fetched_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE KEY unique_serial (serial_no)
-            )
-        `);
-
-        await pool.query(`
-            CREATE TABLE IF NOT EXISTS iot_history (
-                id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-                wet_value INT NOT NULL DEFAULT 0,
-                dry_value INT NOT NULL DEFAULT 0,
-                recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-        `);
-
-        await pool.query(`
-            CREATE TABLE IF NOT EXISTS municipal_contacts (
-                contact_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-                area_name VARCHAR(180) NOT NULL UNIQUE,
-                municipal_number VARCHAR(30) NOT NULL,
-                contact_name VARCHAR(120) NOT NULL,
-                contact_mobile VARCHAR(30) NOT NULL,
-                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-            )
-        `);
-
-        await pool.query(`
-            CREATE TABLE IF NOT EXISTS simulation_events (
-                event_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-                bin_id VARCHAR(20) NOT NULL,
-                location VARCHAR(120) NOT NULL,
-                district VARCHAR(30) NOT NULL,
-                wet_fill TINYINT UNSIGNED NOT NULL,
-                dry_fill TINYINT UNSIGNED NOT NULL,
-                status VARCHAR(30) NOT NULL,
-                alert_ref VARCHAR(20) NULL,
-                alert_type VARCHAR(80) NULL,
-                alert_status VARCHAR(20) NULL,
-                source ENUM('background','manual') NOT NULL DEFAULT 'background',
-                event_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                INDEX idx_sim_bin_time (bin_id, event_time),
-                INDEX idx_sim_source_time (source, event_time)
-            )
-        `);
-}
 
 async function upsertMunicipalContact({ areaName, municipalNumber, contactName, contactMobile }) {
         if (!areaName || !municipalNumber || !contactName || !contactMobile) return;
@@ -319,10 +245,6 @@ async function ensureAlertForBin(bin, nextStatus) {
     return { alert_ref: alertRef, alert_type: alertType, alert_status: 'Active' };
 }
 
-async function syncAlertsForBin(bin, nextStatus) {
-    return ensureAlertForBin(bin, nextStatus);
-}
-
 async function getBinById(binId) {
     const [[bin]] = await pool.query(
         `SELECT bin_id, location, district, wet_fill, dry_fill, status,
@@ -371,7 +293,7 @@ async function runBinSimulationTick() {
                 [wetNext, dryNext, nextStatus, b.bin_id]
             );
 
-            const alertMeta = await syncAlertsForBin({ bin_id: b.bin_id }, nextStatus);
+            const alertMeta = await ensureAlertForBin({ bin_id: b.bin_id }, nextStatus);
 
             await logSimulationEvent({
                 bin_id: b.bin_id,
@@ -412,66 +334,54 @@ if (SIMULATION_ENABLED) {
 /**
  * Returns all IoT readings stored in the database.
  */
-app.get('/api/iot-readings', async (req, res) => {
-    try {
-        const [rows] = await pool.query(
-            `SELECT serial_no, wet_value, dry_value, reading_time,
-                    DATE_FORMAT(fetched_at, '%h:%i:%s %p • %d/%m') AS fetched_at
-             FROM iot_readings
-             ORDER BY serial_no DESC`
-        );
-        res.json({
-            readings: rows,
-            source: IOT_URL,
-            lastFetch: lastIoTFetch,
-            lastError: lastIoTError,
-            count: rows.length,
-        });
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: err.message });
-    }
-});
+app.get('/api/iot-readings', asyncHandler(async (req, res) => {
+    const [rows] = await pool.query(
+        `SELECT serial_no, wet_value, dry_value, reading_time,
+                DATE_FORMAT(fetched_at, '%h:%i:%s %p • %d/%m') AS fetched_at
+         FROM iot_readings
+         ORDER BY serial_no DESC`
+    );
+    res.json({
+        readings: rows,
+        source: IOT_URL,
+        lastFetch: lastIoTFetch,
+        lastError: lastIoTError,
+        count: rows.length,
+    });
+}));
 
 /**
  * Returns only the latest IoT reading.
  */
-app.get('/api/iot-latest', async (req, res) => {
-    try {
-        const [[latest]] = await pool.query(
-            `SELECT serial_no, wet_value, dry_value, reading_time,
-                    DATE_FORMAT(fetched_at, '%h:%i:%s %p • %d/%m') AS fetched_at
-             FROM iot_readings
-             ORDER BY serial_no DESC
-             LIMIT 1`
-        );
+app.get('/api/iot-latest', asyncHandler(async (req, res) => {
+    const [[latest]] = await pool.query(
+        `SELECT serial_no, wet_value, dry_value, reading_time,
+                DATE_FORMAT(fetched_at, '%h:%i:%s %p • %d/%m') AS fetched_at
+         FROM iot_readings
+         ORDER BY serial_no DESC
+         LIMIT 1`
+    );
 
-        // Get total readings count
-        const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM iot_readings`);
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM iot_readings`);
 
-        // Average values
-        const [[avgs]] = await pool.query(
-            `SELECT ROUND(AVG(wet_value), 1) AS avg_wet,
-                    ROUND(AVG(dry_value), 1) AS avg_dry,
-                    MAX(wet_value) AS max_wet,
-                    MAX(dry_value) AS max_dry
-             FROM iot_readings`
-        );
+    const [[avgs]] = await pool.query(
+        `SELECT ROUND(AVG(wet_value), 1) AS avg_wet,
+                ROUND(AVG(dry_value), 1) AS avg_dry,
+                MAX(wet_value) AS max_wet,
+                MAX(dry_value) AS max_dry
+         FROM iot_readings`
+    );
 
-        res.json({
-            latest: latest || null,
-            totalReadings: total,
-            averages: avgs,
-            source: IOT_URL,
-            lastFetch: lastIoTFetch,
-            lastError: lastIoTError,
-            status: lastIoTError ? 'error' : 'connected',
-        });
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: err.message });
-    }
-});
+    res.json({
+        latest: latest || null,
+        totalReadings: total,
+        averages: avgs,
+        source: IOT_URL,
+        lastFetch: lastIoTFetch,
+        lastError: lastIoTError,
+        status: lastIoTError ? 'error' : 'connected',
+    });
+}));
 
 app.get('/api/iot-diagnostics', async (req, res) => {
     try {
@@ -529,46 +439,35 @@ app.get('/api/iot-diagnostics', async (req, res) => {
 /**
  * Returns IoT history for trend charts (last 50 entries).
  */
-app.get('/api/iot-history', async (req, res) => {
-    try {
-        const [rows] = await pool.query(
-            `SELECT wet_value, dry_value,
-                    DATE_FORMAT(recorded_at, '%H:%i') AS time_label
-             FROM iot_history
-             ORDER BY recorded_at DESC
-             LIMIT 50`
-        );
-        res.json(rows.reverse()); // Oldest first for charts
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: err.message });
-    }
-});
+app.get('/api/iot-history', asyncHandler(async (req, res) => {
+    const [rows] = await pool.query(
+        `SELECT wet_value, dry_value,
+                DATE_FORMAT(recorded_at, '%H:%i') AS time_label
+         FROM iot_history
+         ORDER BY recorded_at DESC
+         LIMIT 50`
+    );
+    res.json(rows.reverse());
+}));
 
 // ─────────────────────────── DASHBOARD STATS ───────────────────────────
 /**
  * Returns headline numbers for the 4 stat cards.
  */
-app.get('/api/dashboard-stats', async (req, res) => {
-    try {
-        const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM bins`);
-        const [[{ warning }]] = await pool.query(`SELECT COUNT(*) AS warning FROM bins WHERE status = 'Warning'`);
-        const [[{ critical }]] = await pool.query(`SELECT COUNT(*) AS critical FROM bins WHERE status = 'Critical'`);
-        const [[{ maintenance }]] = await pool.query(`SELECT COUNT(*) AS maintenance FROM bins WHERE status = 'Maintenance'`);
-        res.json({ total, warning, critical, faultySensors: maintenance });
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: err.message });
-    }
-});
+app.get('/api/dashboard-stats', asyncHandler(async (req, res) => {
+    const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM bins`);
+    const [[{ warning }]] = await pool.query(`SELECT COUNT(*) AS warning FROM bins WHERE status = 'Warning'`);
+    const [[{ critical }]] = await pool.query(`SELECT COUNT(*) AS critical FROM bins WHERE status = 'Critical'`);
+    const [[{ maintenance }]] = await pool.query(`SELECT COUNT(*) AS maintenance FROM bins WHERE status = 'Maintenance'`);
+    res.json({ total, warning, critical, faultySensors: maintenance });
+}));
 
 // ─────────────────────────── DISTRICT DATA ───────────────────────────
 /**
  * Returns average wet+dry fill per district for the bar chart.
  */
-app.get('/api/district-data', async (req, res) => {
-    try {
-        const [rows] = await pool.query(`
+app.get('/api/district-data', asyncHandler(async (req, res) => {
+    const [rows] = await pool.query(`
       SELECT district,
              ROUND(AVG(wet_fill), 1) AS avg_wet,
              ROUND(AVG(dry_fill), 1) AS avg_dry,
@@ -577,26 +476,20 @@ app.get('/api/district-data', async (req, res) => {
       GROUP BY district
       ORDER BY FIELD(district,'North','South','East','West','Central')
     `);
-        // Also compute global wet/dry ratio for the donut chart
-        const [[overall]] = await pool.query(`
+    const [[overall]] = await pool.query(`
       SELECT ROUND(AVG(wet_fill), 1) AS avg_wet,
              ROUND(AVG(dry_fill), 1) AS avg_dry
       FROM bins
     `);
-        res.json({ districts: rows, overall });
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: err.message });
-    }
-});
+    res.json({ districts: rows, overall });
+}));
 
 // ─────────────────────────── BINS ───────────────────────────
 /**
  * Returns all bins ordered by criticality (Critical first).
  */
-app.get('/api/bins', async (req, res) => {
-    try {
-        const [rows] = await pool.query(`
+app.get('/api/bins', asyncHandler(async (req, res) => {
+    const [rows] = await pool.query(`
       SELECT bin_id, location, district, wet_fill, dry_fill, status,
           municipal_number, municipal_member, municipal_mobile,
              DATE_FORMAT(last_updated, '%H:%i %p') AS last_updated
@@ -605,12 +498,8 @@ app.get('/api/bins', async (req, res) => {
         FIELD(status,'Critical','High Volume','Warning','Pickup Soon','Operational','Optimal','Maintenance'),
         bin_id
     `);
-        res.json(rows);
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: err.message });
-    }
-});
+    res.json(rows);
+}));
 
 app.post('/api/bins', async (req, res) => {
     try {
@@ -646,7 +535,7 @@ app.post('/api/bins', async (req, res) => {
             [bin_id, location, district, Number(wet_fill) || 0, Number(dry_fill) || 0, nextStatus, municipal_number, municipal_member, municipal_mobile]
         );
 
-        await syncAlertsForBin({ bin_id }, nextStatus);
+        await ensureAlertForBin({ bin_id }, nextStatus);
         await upsertMunicipalContact({
             areaName: `${district} :: ${location}`,
             municipalNumber: municipal_number,
@@ -697,7 +586,7 @@ app.put('/api/bins/:binId', async (req, res) => {
             [location, district, wetFill, dryFill, nextStatus, municipalNumber, municipalMember, municipalMobile, binId]
         );
 
-        await syncAlertsForBin({ bin_id: binId }, nextStatus);
+        await ensureAlertForBin({ bin_id: binId }, nextStatus);
         await upsertMunicipalContact({
             areaName: `${district} :: ${location}`,
             municipalNumber,
@@ -753,9 +642,8 @@ app.post('/api/bins/:binId/dispatch', async (req, res) => {
 /**
  * Returns all alerts joined with bin location.
  */
-app.get('/api/alerts', async (req, res) => {
-    try {
-        const [rows] = await pool.query(`
+app.get('/api/alerts', asyncHandler(async (req, res) => {
+    const [rows] = await pool.query(`
       SELECT a.alert_id, a.alert_ref, a.bin_id, a.alert_type, a.status AS alert_status,
              DATE_FORMAT(a.created_at, '%h:%i %p • %d/%m') AS created_at,
                          b.location, b.district, b.municipal_number, b.municipal_member, b.municipal_mobile
@@ -764,16 +652,11 @@ app.get('/api/alerts', async (req, res) => {
       ORDER BY FIELD(a.status,'Active','Investigating','Queued','Resolved'),
                a.created_at DESC
     `);
-        // Summary counts
-        const [[{ active }]] = await pool.query(`SELECT COUNT(*) AS active FROM alerts WHERE status='Active'`);
-        const [[{ investigating }]] = await pool.query(`SELECT COUNT(*) AS investigating FROM alerts WHERE status='Investigating'`);
-        const [[{ resolved }]] = await pool.query(`SELECT COUNT(*) AS resolved FROM alerts WHERE status='Resolved'`);
-        res.json({ alerts: rows, summary: { active, investigating, resolved } });
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: err.message });
-    }
-});
+    const [[{ active }]] = await pool.query(`SELECT COUNT(*) AS active FROM alerts WHERE status='Active'`);
+    const [[{ investigating }]] = await pool.query(`SELECT COUNT(*) AS investigating FROM alerts WHERE status='Investigating'`);
+    const [[{ resolved }]] = await pool.query(`SELECT COUNT(*) AS resolved FROM alerts WHERE status='Resolved'`);
+    res.json({ alerts: rows, summary: { active, investigating, resolved } });
+}));
 
 // ─────────────────────────── MUNICIPAL SMS ALERT ───────────────────────────
 /**
@@ -877,7 +760,7 @@ app.post('/api/simulate-deposit', async (req, res) => {
             [wetNext, dryNext, nextStatus, bin.bin_id]
         );
 
-        const alertMeta = await syncAlertsForBin({ bin_id: bin.bin_id }, nextStatus);
+        const alertMeta = await ensureAlertForBin({ bin_id: bin.bin_id }, nextStatus);
 
         // Also record in iot_history for trend chart
         await pool.query(
@@ -961,7 +844,7 @@ function startServer(port) {
     });
 }
 
-ensureRuntimeTables()
+ensureRuntimeTables(pool)
     .then(() => syncMunicipalContactsFromBins())
     .then(() => startServer(BASE_PORT))
     .catch((err) => {

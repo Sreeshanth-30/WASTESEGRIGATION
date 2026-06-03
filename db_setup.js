@@ -3,18 +3,13 @@
  *
  * Run once:  node db_setup.js
  *
- * Credentials: root / SREEbass_12  — adjust DB_PASS below if needed.
+ * DB credentials are loaded from shared/db.js.
  */
-const mysql = require('mysql2/promise');
-
-const DB_HOST = 'localhost';
-const DB_USER = 'root';
-const DB_PASS = 'SREEbass_12';          // ← Change if your MySQL root password differs
-const DB_NAME = 'wastesegrigation';
+const { DB_NAME, createRawConnection } = require('./shared/db');
 
 async function main() {
   // Step 1 — connect without selecting a database so we can create it
-  const conn = await mysql.createConnection({ host: DB_HOST, user: DB_USER, password: DB_PASS });
+  const conn = await createRawConnection();
   console.log('✅ Connected to MySQL server');
 
   await conn.query(`CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\`
