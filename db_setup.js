@@ -13,8 +13,10 @@ const DB_PASS = 'SREEbass_12';          // ← Change if your MySQL root passwor
 const DB_NAME = 'wastesegrigation';
 
 async function main() {
+  let conn;
+  try {
   // Step 1 — connect without selecting a database so we can create it
-  const conn = await mysql.createConnection({ host: DB_HOST, user: DB_USER, password: DB_PASS });
+  conn = await mysql.createConnection({ host: DB_HOST, user: DB_USER, password: DB_PASS });
   console.log('✅ Connected to MySQL server');
 
   await conn.query(`CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\`
@@ -212,11 +214,15 @@ async function main() {
   );
   console.log(`✅ Inserted ${alerts.length} alerts`);
 
-  await conn.end();
   console.log('\n🎉 Database setup complete! Now run: node server.js');
+  } finally {
+    if (conn) {
+      await conn.end().catch(endErr => console.error('Failed to close DB connection:', endErr));
+    }
+  }
 }
 
 main().catch(err => {
-  console.error('❌ Setup failed:', err.message);
+  console.error('❌ Setup failed:', err);
   process.exit(1);
 });

@@ -23,6 +23,17 @@ const twilio = require('twilio');
 
 const app = express();
 const BASE_PORT = Number(process.env.PORT) || 3000;
+const MAX_PORT_RETRIES = 10;
+
+// ─────────────────────────── PROCESS-LEVEL ERROR HANDLERS ───────────────────────────
+process.on('unhandledRejection', (reason, promise) => {
+    console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+    console.error('Uncaught Exception:', err);
+    process.exit(1);
+});
 
 const twilioSid = process.env.TWILIO_ACCOUNT_SID || '';
 const twilioAuthToken = process.env.TWILIO_AUTH_TOKEN || '';
@@ -108,37 +119,45 @@ async function scrapeIoTData() {
         });
 
         if (rows.length > 0) {
-            // Upsert readings into MySQL (INSERT ... ON DUPLICATE KEY UPDATE)
+            let insertedCount = 0;
             for (const row of rows) {
-                await pool.query(
-                    `INSERT INTO iot_readings (serial_no, wet_value, dry_value, reading_time)
-                     VALUES (?, ?, ?, ?)
-                     ON DUPLICATE KEY UPDATE
-                       wet_value = VALUES(wet_value),
-                       dry_value = VALUES(dry_value),
-                       reading_time = VALUES(reading_time),
-                       fetched_at = CURRENT_TIMESTAMP`,
-                    [row.serialNo, row.wet, row.dry, row.time]
-                );
+                try {
+                    await pool.query(
+                        `INSERT INTO iot_readings (serial_no, wet_value, dry_value, reading_time)
+                         VALUES (?, ?, ?, ?)
+                         ON DUPLICATE KEY UPDATE
+                           wet_value = VALUES(wet_value),
+                           dry_value = VALUES(dry_value),
+                           reading_time = VALUES(reading_time),
+                           fetched_at = CURRENT_TIMESTAMP`,
+                        [row.serialNo, row.wet, row.dry, row.time]
+                    );
+                    insertedCount++;
+                } catch (rowErr) {
+                    console.error(`Failed to upsert IoT reading serial_no=${row.serialNo}:`, rowErr);
+                }
             }
 
-            // Also record the latest reading into iot_history for trend charts
             const latest = rows[rows.length - 1];
-            await pool.query(
-                `INSERT INTO iot_history (wet_value, dry_value) VALUES (?, ?)`,
-                [latest.wet, latest.dry]
-            );
+            try {
+                await pool.query(
+                    `INSERT INTO iot_history (wet_value, dry_value) VALUES (?, ?)`,
+                    [latest.wet, latest.dry]
+                );
+            } catch (histErr) {
+                console.error('Failed to insert IoT history entry:', histErr);
+            }
 
             lastIoTFetch = new Date();
             lastIoTError = null;
-            console.log(`📡 IoT: Scraped ${rows.length} readings | Latest: WET=${latest.wet}, DRY=${latest.dry}`);
+            console.log(`📡 IoT: Scraped ${rows.length} readings (${insertedCount} stored) | Latest: WET=${latest.wet}, DRY=${latest.dry}`);
         } else {
             console.log('📡 IoT: No data rows found on page');
         }
 
     } catch (err) {
         lastIoTError = err.message;
-        console.error('❌ IoT scraper error:', err.message);
+        console.error('❌ IoT scraper error:', err);
     } finally {
         iotScraperRunning = false;
     }
@@ -175,8 +194,10 @@ function generateAlertRef() {
 }
 
 async function ensureRuntimeTables() {
-        await pool.query(`
-            CREATE TABLE IF NOT EXISTS iot_readings (
+    const tables = [
+        {
+            name: 'iot_readings',
+            sql: `CREATE TABLE IF NOT EXISTS iot_readings (
                 id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 serial_no INT UNSIGNED NOT NULL,
                 wet_value INT NOT NULL DEFAULT 0,
@@ -184,31 +205,31 @@ async function ensureRuntimeTables() {
                 reading_time VARCHAR(100) NOT NULL,
                 fetched_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE KEY unique_serial (serial_no)
-            )
-        `);
-
-        await pool.query(`
-            CREATE TABLE IF NOT EXISTS iot_history (
+            )`
+        },
+        {
+            name: 'iot_history',
+            sql: `CREATE TABLE IF NOT EXISTS iot_history (
                 id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 wet_value INT NOT NULL DEFAULT 0,
                 dry_value INT NOT NULL DEFAULT 0,
                 recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-            )
-        `);
-
-        await pool.query(`
-            CREATE TABLE IF NOT EXISTS municipal_contacts (
+            )`
+        },
+        {
+            name: 'municipal_contacts',
+            sql: `CREATE TABLE IF NOT EXISTS municipal_contacts (
                 contact_id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 area_name VARCHAR(180) NOT NULL UNIQUE,
                 municipal_number VARCHAR(30) NOT NULL,
                 contact_name VARCHAR(120) NOT NULL,
                 contact_mobile VARCHAR(30) NOT NULL,
                 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-            )
-        `);
-
-        await pool.query(`
-            CREATE TABLE IF NOT EXISTS simulation_events (
+            )`
+        },
+        {
+            name: 'simulation_events',
+            sql: `CREATE TABLE IF NOT EXISTS simulation_events (
                 event_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
                 bin_id VARCHAR(20) NOT NULL,
                 location VARCHAR(120) NOT NULL,
@@ -223,56 +244,84 @@ async function ensureRuntimeTables() {
                 event_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 INDEX idx_sim_bin_time (bin_id, event_time),
                 INDEX idx_sim_source_time (source, event_time)
-            )
-        `);
+            )`
+        }
+    ];
+
+    for (const table of tables) {
+        try {
+            await pool.query(table.sql);
+        } catch (err) {
+            console.error(`Failed to create table '${table.name}':`, err);
+            throw err;
+        }
+    }
 }
 
 async function upsertMunicipalContact({ areaName, municipalNumber, contactName, contactMobile }) {
-        if (!areaName || !municipalNumber || !contactName || !contactMobile) return;
+    if (!areaName || !municipalNumber || !contactName || !contactMobile) return;
+    try {
         await pool.query(
-                `INSERT INTO municipal_contacts (area_name, municipal_number, contact_name, contact_mobile)
-                 VALUES (?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE
-                     municipal_number = VALUES(municipal_number),
-                     contact_name = VALUES(contact_name),
-                     contact_mobile = VALUES(contact_mobile),
-                     updated_at = CURRENT_TIMESTAMP`,
-                [areaName, municipalNumber, contactName, contactMobile]
+            `INSERT INTO municipal_contacts (area_name, municipal_number, contact_name, contact_mobile)
+             VALUES (?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+                 municipal_number = VALUES(municipal_number),
+                 contact_name = VALUES(contact_name),
+                 contact_mobile = VALUES(contact_mobile),
+                 updated_at = CURRENT_TIMESTAMP`,
+            [areaName, municipalNumber, contactName, contactMobile]
         );
+    } catch (err) {
+        console.error(`Failed to upsert municipal contact for '${areaName}':`, err);
+    }
 }
 
 async function logSimulationEvent(event) {
+    try {
         await pool.query(
-                `INSERT INTO simulation_events (bin_id, location, district, wet_fill, dry_fill, status, alert_ref, alert_type, alert_status, source)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                [
-                        event.bin_id,
-                        event.location,
-                        event.district,
-                        Number(event.wet_fill) || 0,
-                        Number(event.dry_fill) || 0,
-                        event.status || 'Operational',
-                        event.alert_ref || null,
-                        event.alert_type || null,
-                        event.alert_status || null,
-                        event.source || 'background'
-                ]
+            `INSERT INTO simulation_events (bin_id, location, district, wet_fill, dry_fill, status, alert_ref, alert_type, alert_status, source)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                event.bin_id,
+                event.location,
+                event.district,
+                Number(event.wet_fill) || 0,
+                Number(event.dry_fill) || 0,
+                event.status || 'Operational',
+                event.alert_ref || null,
+                event.alert_type || null,
+                event.alert_status || null,
+                event.source || 'background'
+            ]
         );
+    } catch (err) {
+        console.error(`Failed to log simulation event for bin '${event.bin_id}':`, err);
+    }
 }
 
 async function resolveAlertsForBin(binId) {
-    await pool.query(
-        `UPDATE alerts
-         SET status = 'Resolved'
-         WHERE bin_id = ? AND status <> 'Resolved'`,
-        [binId]
-    );
+    try {
+        await pool.query(
+            `UPDATE alerts
+             SET status = 'Resolved'
+             WHERE bin_id = ? AND status <> 'Resolved'`,
+            [binId]
+        );
+    } catch (err) {
+        console.error(`Failed to resolve alerts for bin '${binId}':`, err);
+    }
 }
 
 async function syncMunicipalContactsFromBins() {
-    const [rows] = await pool.query(
-        `SELECT location, district, municipal_number, municipal_member, municipal_mobile FROM bins`
-    );
+    let rows;
+    try {
+        [rows] = await pool.query(
+            `SELECT location, district, municipal_number, municipal_member, municipal_mobile FROM bins`
+        );
+    } catch (err) {
+        console.error('Failed to fetch bins for municipal contact sync:', err);
+        return;
+    }
     for (const row of rows) {
         await upsertMunicipalContact({
             areaName: `${row.district} :: ${row.location}`,
@@ -284,39 +333,44 @@ async function syncMunicipalContactsFromBins() {
 }
 
 async function ensureAlertForBin(bin, nextStatus) {
-    const activeStatuses = ['Critical', 'High Volume', 'Warning', 'Pickup Soon'];
-    if (!activeStatuses.includes(nextStatus)) {
-        await resolveAlertsForBin(bin.bin_id);
-        return { alert_status: 'Resolved' };
+    try {
+        const activeStatuses = ['Critical', 'High Volume', 'Warning', 'Pickup Soon'];
+        if (!activeStatuses.includes(nextStatus)) {
+            await resolveAlertsForBin(bin.bin_id);
+            return { alert_status: 'Resolved' };
+        }
+
+        const [openAlerts] = await pool.query(
+            `SELECT alert_id FROM alerts
+             WHERE bin_id = ? AND status IN ('Active', 'Investigating', 'Queued')
+             ORDER BY created_at DESC
+             LIMIT 1`,
+            [bin.bin_id]
+        );
+
+        if (openAlerts.length) return { alert_status: 'Open' };
+
+        const alertTypeMap = {
+            Critical: 'Critical Overflow',
+            'High Volume': 'High Volume Alert',
+            Warning: 'Fill Rate Spike',
+            'Pickup Soon': 'Pickup Soon Notice',
+        };
+
+        const alertRef = generateAlertRef();
+        const alertType = alertTypeMap[nextStatus] || 'Fill Rate Spike';
+
+        await pool.query(
+            `INSERT INTO alerts (alert_ref, bin_id, alert_type, status)
+             VALUES (?, ?, ?, 'Active')`,
+            [alertRef, bin.bin_id, alertType]
+        );
+
+        return { alert_ref: alertRef, alert_type: alertType, alert_status: 'Active' };
+    } catch (err) {
+        console.error(`Failed to ensure alert for bin '${bin.bin_id}':`, err);
+        return { alert_status: 'Error' };
     }
-
-    const [openAlerts] = await pool.query(
-        `SELECT alert_id FROM alerts
-         WHERE bin_id = ? AND status IN ('Active', 'Investigating', 'Queued')
-         ORDER BY created_at DESC
-         LIMIT 1`,
-        [bin.bin_id]
-    );
-
-    if (openAlerts.length) return { alert_status: 'Open' };
-
-    const alertTypeMap = {
-        Critical: 'Critical Overflow',
-        'High Volume': 'High Volume Alert',
-        Warning: 'Fill Rate Spike',
-        'Pickup Soon': 'Pickup Soon Notice',
-    };
-
-    const alertRef = generateAlertRef();
-    const alertType = alertTypeMap[nextStatus] || 'Fill Rate Spike';
-
-    await pool.query(
-        `INSERT INTO alerts (alert_ref, bin_id, alert_type, status)
-         VALUES (?, ?, ?, 'Active')`,
-        [alertRef, bin.bin_id, alertType]
-    );
-
-    return { alert_ref: alertRef, alert_type: alertType, alert_status: 'Active' };
 }
 
 async function syncAlertsForBin(bin, nextStatus) {
@@ -324,15 +378,20 @@ async function syncAlertsForBin(bin, nextStatus) {
 }
 
 async function getBinById(binId) {
-    const [[bin]] = await pool.query(
-        `SELECT bin_id, location, district, wet_fill, dry_fill, status,
-                municipal_number, municipal_member, municipal_mobile
-         FROM bins
-         WHERE bin_id = ?
-         LIMIT 1`,
-        [binId]
-    );
-    return bin || null;
+    try {
+        const [[bin]] = await pool.query(
+            `SELECT bin_id, location, district, wet_fill, dry_fill, status,
+                    municipal_number, municipal_member, municipal_mobile
+             FROM bins
+             WHERE bin_id = ?
+             LIMIT 1`,
+            [binId]
+        );
+        return bin || null;
+    } catch (err) {
+        console.error(`Failed to fetch bin '${binId}':`, err);
+        throw err;
+    }
 }
 
 async function runBinSimulationTick() {
@@ -349,55 +408,63 @@ async function runBinSimulationTick() {
         let sumDry = 0;
 
         for (const b of bins) {
-            const pickupChance = Math.random() < 0.12;
-            const wetNow = Number(b.wet_fill) || 0;
-            const dryNow = Number(b.dry_fill) || 0;
+            try {
+                const pickupChance = Math.random() < 0.12;
+                const wetNow = Number(b.wet_fill) || 0;
+                const dryNow = Number(b.dry_fill) || 0;
 
-            let wetNext;
-            let dryNext;
-            if (pickupChance) {
-                wetNext = clamp(wetNow - (18 + Math.floor(Math.random() * 35)), 0, 100);
-                dryNext = clamp(dryNow - (18 + Math.floor(Math.random() * 35)), 0, 100);
-            } else {
-                wetNext = clamp(wetNow + Math.floor(Math.random() * 9), 0, 100);
-                dryNext = clamp(dryNow + Math.floor(Math.random() * 9), 0, 100);
+                let wetNext;
+                let dryNext;
+                if (pickupChance) {
+                    wetNext = clamp(wetNow - (18 + Math.floor(Math.random() * 35)), 0, 100);
+                    dryNext = clamp(dryNow - (18 + Math.floor(Math.random() * 35)), 0, 100);
+                } else {
+                    wetNext = clamp(wetNow + Math.floor(Math.random() * 9), 0, 100);
+                    dryNext = clamp(dryNow + Math.floor(Math.random() * 9), 0, 100);
+                }
+
+                const nextStatus = Math.random() < 0.03 ? 'Maintenance' : statusFor(wetNext, dryNext);
+                await pool.query(
+                    `UPDATE bins
+                     SET wet_fill = ?, dry_fill = ?, status = ?, last_updated = CURRENT_TIMESTAMP
+                     WHERE bin_id = ?`,
+                    [wetNext, dryNext, nextStatus, b.bin_id]
+                );
+
+                const alertMeta = await syncAlertsForBin({ bin_id: b.bin_id }, nextStatus);
+
+                await logSimulationEvent({
+                    bin_id: b.bin_id,
+                    location: b.location,
+                    district: b.district,
+                    wet_fill: wetNext,
+                    dry_fill: dryNext,
+                    status: nextStatus,
+                    alert_ref: alertMeta?.alert_ref || null,
+                    alert_type: alertMeta?.alert_type || null,
+                    alert_status: alertMeta?.alert_status || null,
+                    source: 'background',
+                });
+
+                sumWet += wetNext;
+                sumDry += dryNext;
+            } catch (binErr) {
+                console.error(`Bin simulation failed for '${b.bin_id}':`, binErr);
             }
-
-            const nextStatus = Math.random() < 0.03 ? 'Maintenance' : statusFor(wetNext, dryNext);
-            await pool.query(
-                `UPDATE bins
-                 SET wet_fill = ?, dry_fill = ?, status = ?, last_updated = CURRENT_TIMESTAMP
-                 WHERE bin_id = ?`,
-                [wetNext, dryNext, nextStatus, b.bin_id]
-            );
-
-            const alertMeta = await syncAlertsForBin({ bin_id: b.bin_id }, nextStatus);
-
-            await logSimulationEvent({
-                bin_id: b.bin_id,
-                location: b.location,
-                district: b.district,
-                wet_fill: wetNext,
-                dry_fill: dryNext,
-                status: nextStatus,
-                alert_ref: alertMeta?.alert_ref || null,
-                alert_type: alertMeta?.alert_type || null,
-                alert_status: alertMeta?.alert_status || null,
-                source: 'background',
-            });
-
-            sumWet += wetNext;
-            sumDry += dryNext;
         }
 
         const avgWet = Math.round(sumWet / bins.length);
         const avgDry = Math.round(sumDry / bins.length);
-        await pool.query(
-            `INSERT INTO iot_history (wet_value, dry_value) VALUES (?, ?)`,
-            [avgWet, avgDry]
-        );
+        try {
+            await pool.query(
+                `INSERT INTO iot_history (wet_value, dry_value) VALUES (?, ?)`,
+                [avgWet, avgDry]
+            );
+        } catch (histErr) {
+            console.error('Failed to insert simulation IoT history:', histErr);
+        }
     } catch (err) {
-        console.error('❌ Bin simulation error:', err.message);
+        console.error('❌ Bin simulation error:', err);
     } finally {
         binSimulationRunning = false;
     }
@@ -849,14 +916,17 @@ app.post('/api/simulate-deposit', async (req, res) => {
         const [bins] = await pool.query(
             `SELECT bin_id, location, district, wet_fill, dry_fill, status FROM bins WHERE status != 'Maintenance'`
         );
-        if (!bins.length) return res.status(404).json({ error: 'No eligible bins' });
+        if (!bins.length) return res.status(404).json({ ok: false, error: 'No eligible bins' });
 
-        // Pick random bin (or use specified)
         let bin;
         if (reqBinId) {
             bin = bins.find(b => b.bin_id === reqBinId);
+            if (!bin) {
+                return res.status(404).json({ ok: false, error: `Bin '${reqBinId}' not found or is in Maintenance` });
+            }
+        } else {
+            bin = bins[Math.floor(Math.random() * bins.length)];
         }
-        if (!bin) bin = bins[Math.floor(Math.random() * bins.length)];
 
         // Pick waste type: wet or dry randomly
         const wasteType = reqType === 'wet' ? 'wet' : reqType === 'dry' ? 'dry' : Math.random() < 0.5 ? 'wet' : 'dry';
@@ -932,8 +1002,21 @@ app.get('/api/simulation-status', (req, res) => {
     });
 });
 
+// ─────────────────────────── GLOBAL EXPRESS ERROR HANDLER ───────────────────────────
+app.use((err, _req, res, _next) => {
+    console.error('Unhandled Express error:', err);
+    if (!res.headersSent) {
+        res.status(500).json({ ok: false, error: 'Internal server error' });
+    }
+});
+
 // ─────────────────────────── START ───────────────────────────
-function startServer(port) {
+function startServer(port, attempt = 0) {
+    if (attempt >= MAX_PORT_RETRIES) {
+        console.error(`Failed to find an available port after ${MAX_PORT_RETRIES} attempts (tried ${BASE_PORT}–${port - 1})`);
+        process.exit(1);
+    }
+
     const server = app.listen(port, () => {
         console.log(`\n🚀 SmartWaste API running → http://localhost:${port}`);
         console.log('   Endpoints:');
@@ -953,10 +1036,10 @@ function startServer(port) {
         if (err && err.code === 'EADDRINUSE') {
             const nextPort = port + 1;
             console.warn(`⚠ Port ${port} is already in use. Trying ${nextPort}...`);
-            startServer(nextPort);
+            startServer(nextPort, attempt + 1);
             return;
         }
-        console.error('❌ Failed to start SmartWaste API:', err.message);
+        console.error('❌ Failed to start SmartWaste API:', err);
         process.exit(1);
     });
 }
@@ -965,6 +1048,6 @@ ensureRuntimeTables()
     .then(() => syncMunicipalContactsFromBins())
     .then(() => startServer(BASE_PORT))
     .catch((err) => {
-        console.error('❌ Failed to prepare runtime tables:', err.message);
+        console.error('❌ Failed to prepare runtime tables:', err);
         process.exit(1);
     });
