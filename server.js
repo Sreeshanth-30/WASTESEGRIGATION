@@ -29,6 +29,8 @@ const twilioAuthToken = process.env.TWILIO_AUTH_TOKEN || '';
 const twilioFrom = process.env.TWILIO_FROM_NUMBER || '';
 const twilioClient = twilioSid && twilioAuthToken ? twilio(twilioSid, twilioAuthToken) : null;
 
+const NODE_ENV = process.env.NODE_ENV || 'development';
+
 // ─────────────────────────── IOT CONFIG ───────────────────────────
 const IOT_URL = 'https://iotwebserver.in/waste.php';
 const IOT_POLL_INTERVAL = 15000; // 15 seconds (matches IoT page refresh)
@@ -39,24 +41,39 @@ const SIMULATION_INTERVAL = Math.max(1000, Number(process.env.SIMULATION_INTERVA
 
 // ─────────────────────────── DB CONFIG ───────────────────────────
 const pool = mysql.createPool({
-    host: 'localhost',
-    user: 'root',
-    password: 'SREEbass_12',       // ← Change if needed
-    database: 'wastesegrigation',
+    host: process.env.DB_HOST || 'localhost',
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASS || '',
+    database: process.env.DB_NAME || 'wastesegrigation',
     waitForConnections: true,
     connectionLimit: 10,
 });
 
-app.use(cors());
-app.use(express.json());
-app.use(express.static(__dirname));
+const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(',')
+    : undefined;
+
+app.use(cors(ALLOWED_ORIGINS ? {
+    origin(origin, cb) {
+        if (!origin || ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+        cb(new Error('Not allowed by CORS'));
+    },
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+} : undefined));
+
+app.use(express.json({ limit: '1mb' }));
+
+const publicDir = path.join(__dirname, 'public');
+app.use(express.static(publicDir));
+app.use('/smartwaste-platform', express.static(path.join(__dirname, 'smartwaste-platform')));
 
 app.get('/', (req, res) => {
-    res.sendFile(path.join(__dirname, 'login.html'));
+    res.sendFile(path.join(__dirname, 'public', 'login.html'));
 });
 
 app.get('/dashboard', (req, res) => {
-    res.sendFile(path.join(__dirname, 'smartwaste-neuromorphic.html'));
+    res.sendFile(path.join(__dirname, 'public', 'smartwaste-neuromorphic.html'));
 });
 
 // ─────────────────────────── HEALTH CHECK ───────────────────────────
@@ -429,7 +446,7 @@ app.get('/api/iot-readings', async (req, res) => {
         });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
@@ -469,18 +486,21 @@ app.get('/api/iot-latest', async (req, res) => {
         });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
 app.get('/api/iot-diagnostics', async (req, res) => {
+    if (NODE_ENV === 'production') {
+        return res.status(404).json({ error: 'Not found' });
+    }
     try {
         const startedAt = new Date();
         let siteReachable = false;
         let parserOk = false;
         let rowCount = 0;
         let fetchStatus = null;
-        let error = null;
+        let diagError = null;
 
         try {
             const response = await fetch(IOT_URL, {
@@ -500,7 +520,7 @@ app.get('/api/iot-diagnostics', async (req, res) => {
                 parserOk = rowCount >= 0;
             }
         } catch (innerErr) {
-            error = innerErr.message;
+            diagError = innerErr.message;
         }
 
         const [[dbStats]] = await pool.query(
@@ -510,7 +530,6 @@ app.get('/api/iot-diagnostics', async (req, res) => {
         res.json({
             ok: true,
             checkedAt: startedAt,
-            iotUrl: IOT_URL,
             siteReachable,
             parserOk,
             rowCount,
@@ -519,10 +538,11 @@ app.get('/api/iot-diagnostics', async (req, res) => {
             dbLastFetch: dbStats?.last_fetch || null,
             scraperLastFetch: lastIoTFetch,
             scraperLastError: lastIoTError,
-            error,
+            error: diagError,
         });
     } catch (err) {
-        res.status(500).json({ ok: false, error: err.message });
+        console.error('iot-diagnostics error:', err.message);
+        res.status(500).json({ ok: false, error: 'Internal server error' });
     }
 });
 
@@ -541,7 +561,7 @@ app.get('/api/iot-history', async (req, res) => {
         res.json(rows.reverse()); // Oldest first for charts
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
@@ -558,7 +578,7 @@ app.get('/api/dashboard-stats', async (req, res) => {
         res.json({ total, warning, critical, faultySensors: maintenance });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
@@ -586,7 +606,7 @@ app.get('/api/district-data', async (req, res) => {
         res.json({ districts: rows, overall });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
@@ -608,7 +628,7 @@ app.get('/api/bins', async (req, res) => {
         res.json(rows);
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
@@ -628,6 +648,18 @@ app.post('/api/bins', async (req, res) => {
 
         if (!bin_id || !location || !district || !municipal_number || !municipal_member || !municipal_mobile) {
             return res.status(400).json({ ok: false, error: 'Missing required bin fields' });
+        }
+
+        const VALID_DISTRICTS = ['North', 'South', 'East', 'West', 'Central'];
+        if (!VALID_DISTRICTS.includes(district)) {
+            return res.status(400).json({ ok: false, error: 'Invalid district value' });
+        }
+
+        if (typeof bin_id !== 'string' || bin_id.length > 20) {
+            return res.status(400).json({ ok: false, error: 'bin_id must be a string of at most 20 characters' });
+        }
+        if (typeof location !== 'string' || location.length > 120) {
+            return res.status(400).json({ ok: false, error: 'location must be a string of at most 120 characters' });
         }
 
         const [existing] = await pool.query(
@@ -657,7 +689,7 @@ app.post('/api/bins', async (req, res) => {
         res.json({ ok: true, bin_id, status: nextStatus });
     } catch (err) {
         console.error('❌ create-bin error:', err.message);
-        res.status(500).json({ ok: false, error: err.message });
+        res.status(500).json({ ok: false, error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
@@ -708,7 +740,7 @@ app.put('/api/bins/:binId', async (req, res) => {
         res.json({ ok: true, bin_id: binId, status: nextStatus });
     } catch (err) {
         console.error('❌ update-bin error:', err.message);
-        res.status(500).json({ ok: false, error: err.message });
+        res.status(500).json({ ok: false, error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
@@ -745,7 +777,7 @@ app.post('/api/bins/:binId/dispatch', async (req, res) => {
         });
     } catch (err) {
         console.error('❌ dispatch-bin error:', err.message);
-        res.status(500).json({ ok: false, error: err.message });
+        res.status(500).json({ ok: false, error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
@@ -771,7 +803,7 @@ app.get('/api/alerts', async (req, res) => {
         res.json({ alerts: rows, summary: { active, investigating, resolved } });
     } catch (err) {
         console.error(err);
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
@@ -791,6 +823,15 @@ app.post('/api/send-alert', async (req, res) => {
             return res.status(400).json({ ok: false, error: 'Missing required fields: to, message' });
         }
 
+        const phoneRegex = /^\+?[1-9]\d{6,14}$/;
+        if (!phoneRegex.test(to)) {
+            return res.status(400).json({ ok: false, error: 'Invalid phone number format' });
+        }
+
+        if (typeof message !== 'string' || message.length > 1600) {
+            return res.status(400).json({ ok: false, error: 'Message must be a string of at most 1600 characters' });
+        }
+
         if (!twilioClient || !twilioFrom) {
             return res.status(500).json({
                 ok: false,
@@ -808,7 +849,7 @@ app.post('/api/send-alert', async (req, res) => {
         res.json({ ok: true, sid: sms.sid, status: sms.status || 'queued' });
     } catch (err) {
         console.error('❌ Twilio send-alert error:', err.message);
-        res.status(500).json({ ok: false, error: err.message });
+        res.status(500).json({ ok: false, error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
@@ -829,7 +870,7 @@ app.post('/api/municipal-contacts', async (req, res) => {
         res.json({ ok: true });
     } catch (err) {
         console.error('❌ municipal-contacts error:', err.message);
-        res.status(500).json({ ok: false, error: err.message });
+        res.status(500).json({ ok: false, error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
@@ -916,7 +957,7 @@ app.post('/api/simulate-deposit', async (req, res) => {
         });
     } catch (err) {
         console.error('❌ simulate-deposit error:', err.message);
-        res.status(500).json({ error: err.message });
+        res.status(500).json({ error: NODE_ENV === 'production' ? 'Internal server error' : err.message });
     }
 });
 
