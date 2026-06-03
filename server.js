@@ -21,6 +21,8 @@ const fetch = require('node-fetch');
 const cheerio = require('cheerio');
 const twilio = require('twilio');
 
+const { clamp, statusFor, generateAlertRef } = require('./utils');
+
 const app = express();
 const BASE_PORT = Number(process.env.PORT) || 3000;
 
@@ -144,10 +146,11 @@ async function scrapeIoTData() {
     }
 }
 
-// Start IoT polling
-setInterval(scrapeIoTData, IOT_POLL_INTERVAL);
-// Initial fetch after 2 seconds
-setTimeout(scrapeIoTData, 2000);
+// Start IoT polling (only when running as main process)
+if (require.main === module) {
+    setInterval(scrapeIoTData, IOT_POLL_INTERVAL);
+    setTimeout(scrapeIoTData, 2000);
+}
 
 // ─────────────────────────── LIVE BIN SIMULATION ───────────────────────────
 /**
@@ -156,23 +159,7 @@ setTimeout(scrapeIoTData, 2000);
  */
 let binSimulationRunning = false;
 
-function clamp(val, min, max) {
-    return Math.max(min, Math.min(max, val));
-}
-
-function statusFor(wet, dry) {
-    const avg = (wet + dry) / 2;
-    if (wet >= 90 || dry >= 90 || avg >= 88) return 'Critical';
-    if (avg >= 72 || wet >= 80 || dry >= 80) return 'High Volume';
-    if (avg >= 58) return 'Warning';
-    if (avg >= 42) return 'Pickup Soon';
-    if (avg <= 15) return 'Optimal';
-    return 'Operational';
-}
-
-function generateAlertRef() {
-    return `#AL-${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 90 + 10)}`;
-}
+// clamp, statusFor, generateAlertRef imported from ./utils
 
 async function ensureRuntimeTables() {
         await pool.query(`
@@ -403,7 +390,7 @@ async function runBinSimulationTick() {
     }
 }
 
-if (SIMULATION_ENABLED) {
+if (SIMULATION_ENABLED && require.main === module) {
     setInterval(runBinSimulationTick, SIMULATION_INTERVAL);
     setTimeout(runBinSimulationTick, 3500);
 }
@@ -961,10 +948,14 @@ function startServer(port) {
     });
 }
 
-ensureRuntimeTables()
-    .then(() => syncMunicipalContactsFromBins())
-    .then(() => startServer(BASE_PORT))
-    .catch((err) => {
-        console.error('❌ Failed to prepare runtime tables:', err.message);
-        process.exit(1);
-    });
+if (require.main === module) {
+    ensureRuntimeTables()
+        .then(() => syncMunicipalContactsFromBins())
+        .then(() => startServer(BASE_PORT))
+        .catch((err) => {
+            console.error('❌ Failed to prepare runtime tables:', err.message);
+            process.exit(1);
+        });
+}
+
+module.exports = { app, pool, statusFor: require('./utils').statusFor };
